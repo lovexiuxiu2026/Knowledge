@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>{% if search_mode %}搜索结果{% else %}知识库{% endif %}</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: -apple-system, sans-serif; background-color: #f4f6f8; color: #333; margin: 0; padding: 10px; }
+        .container-wrapper { max-width: 1200px; margin: 0 auto; width: 100%; }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
+        .breadcrumb { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 10px; }
+        .breadcrumb a { text-decoration: none; color: #007bff; font-weight: 500; }
+        .search-box { display: flex; gap: 5px; }
+        .search-box input { padding: 8px; border: 1px solid #ddd; border-radius: 4px; outline: none; }
+        .search-box button { padding: 8px 15px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; white-space: nowrap;}
+        .controls { background: #fff; padding: 15px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); display: flex; gap: 10px; flex-wrap: wrap; }
+        .controls form { display: flex; gap: 5px; flex: 1 1 auto; }
+        .controls input { flex: 1; min-width: 120px; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+        .controls button { padding: 8px 15px; color: white; border: none; border-radius: 4px; cursor: pointer; white-space: nowrap; background: #28a745; }
+        .item-list { background: #fff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); overflow: hidden; }
+        .item { padding: 15px; border-bottom: 1px solid #eee; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+        .item:hover { background-color: #fafafa; }
+        .item-main { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 200px; }
+        .item-link { text-decoration: none; color: #333; font-weight: 500; font-size: 16px; word-break: break-all; }
+        .actions { white-space: nowrap; }
+        .actions a { margin-left: 15px; font-size: 14px; text-decoration: none; color: #007bff; display: inline-block; padding: 5px 0; }
+        .del-btn { color: #dc3545 !important; }
+        @media (max-width: 768px) {
+            body { padding: 5px; }
+            .top-bar { flex-direction: column; align-items: stretch; }
+            .search-box, .search-box input, .controls, .controls form { width: 100%; }
+            .item { align-items: flex-start; flex-direction: column; }
+            .item-main { width: 100%; }
+            .actions { width: 100%; display: flex; justify-content: flex-end; border-top: 1px solid #f9f9f9; padding-top: 10px; margin-top: 5px; }
+            .actions a { margin-left: 20px; font-size: 15px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container-wrapper">
+        <div class="top-bar">
+            <div class="breadcrumb">
+                <a href="{{ url_for('main.browse', subpath='') }}">🏠 首页</a>
+                {% if not search_mode %}
+                    {% set path_build = namespace(p='') %}
+                    {% for crumb in breadcrumbs %}
+                        {% set path_build.p = path_build.p + crumb + '/' %}
+                        {% if crumb %} / <a href="{{ url_for('main.browse', subpath=path_build.p.rstrip('/')) }}">{{ crumb }}</a> {% endif %}
+                    {% endfor %}
+                {% endif %}
+            </div>
+            <form action="{{ url_for('main.search') }}" method="get" class="search-box">
+                <input type="text" name="q" placeholder="搜索..." value="{{ search_query if search_mode else '' }}">
+                <button type="submit">搜索</button>
+            </form>
+        </div>
+
+        {% if search_mode %}
+            <div style="background:#e3f2fd; padding:10px; border-radius:5px; margin-bottom:15px; color:#0d47a1; display:flex; justify-content:space-between; align-items:center;">
+                <span>🔍 搜索: <strong>{{ search_query }}</strong></span>
+                <a href="{{ url_for('main.browse') }}" style="color:#0d47a1; text-decoration:none;">退出</a>
+            </div>
+        {% else %}
+            <div class="controls">
+                <form action="{{ url_for('article.create_folder') }}" method="post">
+                    <input type="hidden" name="parent_path" value="{{ current_path }}">
+                    <input type="text" name="folder_name" placeholder="目录名称" required>
+                    <button>新建目录</button>
+                </form>
+                <form action="{{ url_for('article.create_article') }}" method="post">
+                    <input type="hidden" name="parent_path" value="{{ current_path }}">
+                    <input type="text" name="article_name" placeholder="文章标题" required>
+                    <button style="background-color:#17a2b8;">新建文章</button>
+                </form>
+                <form action="{{ url_for('article.import_zip') }}" method="post" enctype="multipart/form-data">
+                    <input type="hidden" name="parent_path" value="{{ current_path }}">
+                    <input type="file" name="file" accept=".zip" required>
+                    <button style="background-color:#6c757d;">导入Zip</button>
+                </form>
+            </div>
+        {% endif %}
+
+        <div class="item-list">
+            {% if current_path and not search_mode %}
+                <div class="item"><a href="../" class="item-link" style="color:#888;">🔙 返回上一级</a></div>
+            {% endif %}
+            {% if items|length == 0 %}
+                <div class="item" style="color:#999; justify-content: center;">暂无内容</div>
+            {% endif %}
+            {% for item in items %}
+                <div class="item">
+                    <div class="item-main">
+                        {% set target_path = item.path if search_mode else (current_path + '/' + item.name).strip('/') %}
+                        {% if item.type == 'folder' %}
+                            <span style="font-size:1.2em;">📁</span>
+                            <a href="{{ url_for('main.browse', subpath=(current_path + '/' + item.name).strip('/')) }}" class="item-link">{{ item.name }}</a>
+                        {% else %}
+                            <span style="font-size:1.2em;">📦</span>
+                            <a href="{{ url_for('article.read_web', subpath=target_path) }}" class="item-link">{{ item.name }}</a>
+                            {% if search_mode %}<span style="font-size:12px; color:#999; background:#eee; padding:2px 5px; border-radius:4px;">{{ item.folder }}</span>{% endif %}
+                        {% endif %}
+                    </div>
+                    <div class="actions">
+                        {% if item.type == 'article' %}
+                            <a href="{{ url_for('article.read_web', subpath=target_path) }}">阅读</a>
+                            <a href="{{ url_for('article.edit_local', subpath=target_path) }}">Typora</a>
+                            <a href="{{ url_for('article.delete', subpath=target_path) }}" class="del-btn" onclick="return confirm('删除？')">删除</a>
+                        {% else %}
+                            <a href="{{ url_for('article.delete', subpath=(current_path + '/' + item.name).strip('/')) }}" class="del-btn" onclick="return confirm('删除目录？')">删除</a>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+</body>
+</html>

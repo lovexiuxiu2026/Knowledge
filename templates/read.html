@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/vditor/dist/index.css" />
+<style>
+    /* 覆盖 base 的样式，让阅读器占满 */
+    .toolbar { background: #fdfdfd; border-bottom: 1px solid #eee; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; }
+    .toolbar-title { font-weight: bold; font-size: 16px; color: #333; margin-left: 10px;}
+    #vditor-preview { flex: 1; padding: 20px 40px; overflow-y: auto; background: #fff;}
+    /* 按钮样式微调 */
+    .btn-action { text-decoration: none; padding: 6px 12px; border-radius: 4px; font-size: 13px; margin-left: 10px;}
+    .btn-edit { background: #2ea44f; color: white; }
+    .btn-back { background: #f0f0f0; color: #333; }
+</style>
+{% endblock %}
+
+{% block content %}
+    <!-- 顶部工具栏 -->
+    <div class="toolbar">
+        <div style="display:flex; align-items:center;">
+            <!-- 这里返回 Dashboard 或 上一级 -->
+            <a href="{{ url_for('main.dashboard') }}" class="btn-action btn-back">🏠 首页</a>
+            <span class="toolbar-title">{{ title }}</span>
+        </div>
+        
+        <div>
+            <!-- 操作按钮 -->
+            <a href="{{ url_for('article.edit_local', subpath=subpath) }}" class="btn-action btn-edit">📝 Typora 编辑</a>
+            <a href="{{ url_for('article.delete', subpath=subpath) }}" class="btn-action" style="color:red; border:1px solid red;" onclick="return confirm('确定删除吗？')">🗑️ 删除</a>
+        </div>
+    </div>
+
+    <!-- 消息提示 -->
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            <div style="text-align:center; padding: 8px; background:#e6ffed; color:#22863a;">{{ messages[0] }}</div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- Vditor 容器 -->
+    <div id="vditor-preview"></div>
+    <textarea id="raw-md" style="display:none;">{{ content }}</textarea>
+
+    <script src="https://unpkg.com/vditor/dist/index.min.js"></script>
+    <script>
+        const rawMd = document.getElementById('raw-md').value;
+        const mdRelDir = "{{ md_rel_dir }}"; 
+        const assetsBaseUrl = `{{ url_for('article.serve_image', subpath=subpath, filename='') }}`;
+
+        function fixImagePaths(markdown) {
+            return markdown.replace(/!\[(.*?)\]\((.*?)(?:\s+"(.*?)")?\)/g, function(match, alt, src, title) {
+                if (src.startsWith('http') || src.startsWith('//')) return match;
+                let cleanSrc = src.replace(/^\.\//, '');
+                if (mdRelDir && mdRelDir.trim() !== "") {
+                     if (!cleanSrc.startsWith(mdRelDir + '/')) {
+                        cleanSrc = mdRelDir + '/' + cleanSrc;
+                    }
+                }
+                const finalSrc = assetsBaseUrl + cleanSrc;
+                const titlePart = title ? ` "${title}"` : '';
+                return `![${alt}](${finalSrc}${titlePart})`;
+            });
+        }
+
+        const processedMd = fixImagePaths(rawMd);
+
+        Vditor.preview(document.getElementById('vditor-preview'), processedMd, {
+            mode: "light",
+            anchor: 1,
+            math: { engine: 'KaTeX', inlineDigit: true },
+            cdn: "https://unpkg.com/vditor",
+            theme: { path: "https://unpkg.com/vditor/dist/css/content-theme" },
+            hljs: { style: "github" }
+        });
+    </script>
+{% endblock %}

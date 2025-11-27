@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}知识库{% endblock %}</title>
+    <style>
+        :root { --sidebar-width: 300px; --primary-color: #007bff; --bg-color: #f4f6f8; }
+        body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; height: 100vh; overflow: hidden; background: var(--bg-color); }
+        
+        .sidebar { width: var(--sidebar-width); background: #fff; border-right: 1px solid #eee; display: flex; flex-direction: column; flex-shrink: 0; user-select: none; }
+        .sidebar-header { padding: 15px; border-bottom: 1px solid #eee; display: flex; align-items: center; justify-content: space-between; background: #fafafa;}
+        
+        .sidebar-title { font-weight: bold; font-size: 18px; color: #333; text-decoration: none; display: block; width: 100%;}
+        .sidebar-title.drag-over { background: #e3f2fd; outline: 2px dashed var(--primary-color); }
+
+        .sidebar-content { flex: 1; overflow-y: auto; padding: 10px; }
+        .sidebar-footer { padding: 10px; border-top: 1px solid #eee; display: flex; gap: 5px; }
+
+        .tree-ul { list-style: none; padding-left: 18px; display: none; }
+        .tree-root { padding-left: 0; display: block; }
+        .tree-item { margin-bottom: 2px; }
+        
+        /* 树节点样式容器 */
+        .tree-row { display: flex; align-items: center; border-radius: 4px; padding: 2px 0; }
+        .tree-row:hover { background: #f0f0f0; }
+        
+        /* 选择复选框 */
+        .select-box { margin: 0 5px 0 5px; cursor: pointer; }
+
+        /* 内容标签 */
+        .tree-label { 
+            flex: 1; display: flex; align-items: center; padding: 4px; 
+            cursor: pointer; color: #444; font-size: 14px; text-decoration: none; 
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .tree-label.active { color: var(--primary-color); font-weight: 500; }
+        .tree-row.dragging { opacity: 0.5; background: #eee; }
+        .tree-label.drag-over { background: #e3f2fd; outline: 1px solid var(--primary-color); }
+
+        .arrow { width: 16px; height: 16px; margin-right: 2px; font-size: 10px; color: #999; display: inline-flex; justify-content: center; align-items: center;}
+        /* 目录折叠逻辑 */
+        .tree-toggle:checked ~ .tree-ul { display: block; }
+        .tree-toggle:checked + .tree-row .arrow { transform: rotate(90deg); }
+        .tree-toggle { display: none; }
+
+        .main-content { flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative;}
+        
+        .btn-icon { background: none; border: 1px solid #ddd; padding: 6px; border-radius: 4px; cursor: pointer; color: #666; width: 100%; text-align: center; font-size: 13px;}
+        .btn-icon:hover { background: #eee; }
+        .btn-primary { background: var(--primary-color); color: white; border: none; }
+        
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 2000; align-items: center; justify-content: center; }
+        .modal-box { background: #fff; padding: 25px; border-radius: 8px; width: 350px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+        
+        input[type="text"], select { width: 100%; padding: 8px; margin-top: 5px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box;}
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+    <div class="sidebar">
+        <!-- 根目录 Drop Zone -->
+        <div class="sidebar-header" 
+             ondrop="handleDrop(event, '')" 
+             ondragover="handleDragOver(event)" 
+             ondragleave="handleDragLeave(event)">
+            <a href="/" class="sidebar-title">📚 知识库 (根目录)</a>
+            <a href="{{ url_for('main.add_page') }}" title="添加文章" style="text-decoration: none; font-size: 20px;">➕</a>
+        </div>
+
+        <div class="sidebar-content">
+            <form action="{{ url_for('main.search') }}" method="get" style="margin-bottom: 10px;">
+                <input type="text" name="q" placeholder="搜索..." style="width: 100%; margin:0;">
+            </form>
+
+            <!-- 递归渲染宏 -->
+            {% macro render_tree(nodes, level=0) %}
+                <ul class="tree-ul {% if level==0 %}tree-root{% endif %}">
+                {% for node in nodes %}
+                    <li class="tree-item">
+                        {% if node.type == 'folder' %}
+                            <input type="checkbox" id="toggle-{{ node.path }}" class="tree-toggle">
+                            
+                            <!-- 文件夹行 -->
+                            <div class="tree-row" draggable="true" ondragstart="handleDragStart(event, '{{ node.path }}')">
+                                <label for="toggle-{{ node.path }}" style="cursor: pointer;">
+                                    <span class="arrow">▶</span>
+                                </label>
+                                <!-- 复选框 (用于移动) -->
+                                <input type="checkbox" class="select-box" value="{{ node.path }}">
+                                
+                                <!-- 文件夹名称 (作为放置目标) -->
+                                <label for="toggle-{{ node.path }}" class="tree-label" title="{{ node.name }}"
+                                       ondrop="handleDrop(event, '{{ node.path }}')"
+                                       ondragover="handleDragOver(event)"
+                                       ondragleave="handleDragLeave(event)">
+                                    📁 {{ node.name }}
+                                </label>
+                            </div>
+                            
+                            {{ render_tree(node.children, level+1) }}
+                        {% else %}
+                            <!-- 文章行 -->
+                            <div class="tree-row" draggable="true" ondragstart="handleDragStart(event, '{{ node.path }}')">
+                                <span style="width: 16px; display:inline-block;"></span> <!-- 占位对齐 -->
+                                <input type="checkbox" class="select-box" value="{{ node.path }}">
+                                
+                                <a href="{{ url_for('article.read_web', subpath=node.path) }}" 
+                                   class="tree-label {% if current_path == node.path %}active{% endif %}" 
+                                   title="{{ node.name }}">
+                                    📄 {{ node.name }}
+                                </a>
+                            </div>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+                </ul>
+            {% endmacro %}
+
+            {{ render_tree(tree) }}
+        </div>
+
+        <div class="sidebar-footer">
+            <button class="btn-icon" onclick="openSettings()">⚙️ 目录管理</button>
+        </div>
+    </div>
+
+    <div class="main-content">
+        {% block content %}{% endblock %}
+    </div>
+
+    <!-- 模态框 -->
+    <div id="settingsModal" class="modal">
+        <div class="modal-box">
+            <h3>📂 目录管理</h3>
+            <form action="{{ url_for('article.create_folder') }}" method="post">
+                <label>新建目录名称:</label>
+                <input type="text" name="folder_name" required>
+                <label>父级目录 (留空为根目录):</label>
+                <input type="text" name="parent_path" placeholder="例如: 前端/框架">
+                <div class="modal-actions">
+                    <button type="button" class="btn-icon" onclick="closeSettings()">取消</button>
+                    <button type="submit" class="btn-icon btn-primary">创建</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function openSettings() { document.getElementById('settingsModal').style.display = 'flex'; }
+        function closeSettings() { document.getElementById('settingsModal').style.display = 'none'; }
+
+        // --- 批量拖拽逻辑 ---
+
+        let draggedPaths = []; // 存储当前正在拖动的一个或多个路径
+
+        // 1. 开始拖拽
+        function handleDragStart(e, path) {
+            // 检查当前被拖拽的项，是否已经被 Checkbox 选中
+            const checkbox = e.target.querySelector('.select-box');
+            
+            // 获取所有已选中的 Checkbox
+            const checkedBoxes = document.querySelectorAll('.select-box:checked');
+            const checkedPaths = Array.from(checkedBoxes).map(cb => cb.value);
+
+            // 逻辑：
+            // 如果当前拖动项是被选中的 -> 那么拖动所有已选中的项
+            // 如果当前拖动项没被选中 -> 那么忽略其他选中项，只拖动这一个
+            if (checkedPaths.includes(path)) {
+                draggedPaths = checkedPaths;
+            } else {
+                draggedPaths = [path];
+            }
+
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', JSON.stringify(draggedPaths)); // 用于调试或跨应用
+            
+            // 视觉反馈：给被拖动的项添加样式
+            // 这里我们只给当前被鼠标抓住的行添加透明度，避免UI太乱
+            e.target.classList.add('dragging');
+        }
+
+        // 2. 经过目标
+        function handleDragOver(e) {
+            e.preventDefault(); // 允许放置
+            e.dataTransfer.dropEffect = 'move';
+            
+            let target = e.currentTarget;
+            if (!target.classList.contains('drag-over')) {
+                // 清理其他的 drag-over
+                document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+                target.classList.add('drag-over');
+            }
+        }
+
+        // 3. 离开目标
+        function handleDragLeave(e) {
+            e.currentTarget.classList.remove('drag-over');
+        }
+
+        // 4. 放下
+        function handleDrop(e, targetFolder) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('drag-over');
+            document.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
+
+            if (draggedPaths.length === 0) return;
+
+            // 检查自环：不能把文件夹拖进自己里面
+            // (虽然后端校验了，前端先拦一下体验更好)
+            // 这里简单判断字符串包含即可
+            for (let src of draggedPaths) {
+                if (src === targetFolder) return;
+            }
+
+            const count = draggedPaths.length;
+            const targetName = targetFolder === '' ? '根目录' : targetFolder;
+            
+            if (!confirm(`确定移动 ${count} 个项目到 "${targetName}" 吗？`)) {
+                return;
+            }
+
+            fetch("{{ url_for('article.move_item') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    source_paths: draggedPaths, // 发送列表
+                    target_folder: targetFolder
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    window.location.reload();
+                } else {
+                    alert("操作失败: " + data.msg);
+                }
+            })
+            .catch(err => alert("网络错误"));
+        }
+    </script>
+</body>
+</html>

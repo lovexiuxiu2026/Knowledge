@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="padding: 40px; text-align: center; color: #666; margin-top: 100px;">
+    <h1>👋 欢迎回来</h1>
+    <p>请在左侧选择文章进行阅读，或点击上方 ➕ 添加新内容。</p>
+    
+    <div style="margin-top: 40px; display: flex; justify-content: center; gap: 20px;">
+        <a href="{{ url_for('main.add_page') }}" style="padding: 10px 20px; background: #007bff; color: white; text-decoration: none; border-radius: 5px;">新建文章</a>
+    </div>
+</div>
+{% endblock %}

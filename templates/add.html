@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="padding: 30px; max-width: 600px; margin: 0 auto; width: 100%;">
+    <h2>✨ 添加新内容</h2>
+    
+    <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.05);">
+        <!-- 简单的 Tab 切换 -->
+        <div style="display: flex; border-bottom: 1px solid #eee; margin-bottom: 20px;">
+            <div onclick="showTab('manual')" id="tab-manual" style="padding: 10px 20px; cursor: pointer; border-bottom: 2px solid #007bff; font-weight: bold;">📝 手动创建</div>
+            <div onclick="showTab('import')" id="tab-import" style="padding: 10px 20px; cursor: pointer; color: #888;">📦 导入 Zip</div>
+        </div>
+
+        <!-- 1. 手动创建表单 -->
+        <div id="content-manual">
+            <form action="{{ url_for('article.create_article') }}" method="post">
+                <label>文章标题:</label>
+                <input type="text" name="article_name" required placeholder="例如: 2024年度总结">
+
+                <label>选择存储位置:</label>
+                <select name="parent_path">
+                    <option value="">(根目录)</option>
+                    {% for folder in folders %}
+                        <option value="{{ folder }}">{{ folder }}</option>
+                    {% endfor %}
+                </select>
+
+                <button type="submit" class="btn-icon btn-primary" style="margin-top: 15px;">立即创建</button>
+            </form>
+        </div>
+
+        <!-- 2. 导入表单 -->
+        <div id="content-import" style="display: none;">
+            <form action="{{ url_for('article.import_zip') }}" method="post" enctype="multipart/form-data">
+                <div style="border: 2px dashed #ddd; padding: 30px; text-align: center; border-radius: 8px; margin-bottom: 15px;">
+                    <input type="file" name="file" accept=".zip" required style="display: block; margin: 0 auto;">
+                    <p style="color: #888; font-size: 13px;">支持批量导入、文件夹合集导入</p>
+                </div>
+
+                <label>导入到位置:</label>
+                <select name="parent_path">
+                    <option value="">(根目录)</option>
+                    {% for folder in folders %}
+                        <option value="{{ folder }}">{{ folder }}</option>
+                    {% endfor %}
+                </select>
+
+                <button type="submit" class="btn-icon btn-primary" style="background: #6c757d; margin-top: 15px;">开始导入</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    function showTab(type) {
+        document.getElementById('content-manual').style.display = type === 'manual' ? 'block' : 'none';
+        document.getElementById('content-import').style.display = type === 'import' ? 'block' : 'none';
+        
+        document.getElementById('tab-manual').style.borderBottom = type === 'manual' ? '2px solid #007bff' : 'none';
+        document.getElementById('tab-manual').style.color = type === 'manual' ? '#000' : '#888';
+        
+        document.getElementById('tab-import').style.borderBottom = type === 'import' ? '2px solid #007bff' : 'none';
+        document.getElementById('tab-import').style.color = type === 'import' ? '#000' : '#888';
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="padding: 20px;">
+    <h2>🔍 搜索结果: "{{ search_query }}"</h2>
+    <div style="background: white; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); overflow: hidden;">
+        {% for item in items %}
+        <div style="padding: 15px; border-bottom: 1px solid #eee; display: flex; align-items: center; justify-content: space-between;">
+            <div>
+                <a href="{{ url_for('article.read_web', subpath=item.path) }}" style="font-weight: bold; color: #333; text-decoration: none;">📦 {{ item.name }}</a>
+                <div style="color: #888; font-size: 12px; margin-top: 5px;">📂 位置: {{ item.folder }}</div>
+            </div>
+            <a href="{{ url_for('article.read_web', subpath=item.path) }}" style="color: #007bff; text-decoration: none;">查看</a>
+        </div>
+        {% else %}
+        <div style="padding: 20px; text-align: center; color: #999;">没有找到匹配的文章</div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
